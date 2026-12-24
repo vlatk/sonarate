@@ -1,0 +1,11 @@
+dist/
+*.sqlite*
+.wrangler/
+wrangler.json
+node_modules/
+.env*
+.dev.vars*
+.DS_Store
+Sonarate.html
+*.zip
+pages/

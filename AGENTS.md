@@ -1,0 +1,2 @@
+# Sonarate
+Use Node 24. Build with node scripts/build.mjs before running npm test. Rebuild the Pages ZIP with node scripts/pages.mjs. Edit src, server and public. Never edit generated output as the source of truth. Keep the two languages aligned. Use seconds for positions and 0–10 integer scores. Preserve empty intervals. Keep audio and text on device, public ratings explicitly published, server cookies HttpOnly and secrets out of the repo. Live listening rooms and streaming integrations are outside the current release. The owner prefers low-cost delegated work.

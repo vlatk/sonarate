@@ -1,0 +1,28 @@
+import fs from 'node:fs'
+import {execFileSync} from 'node:child_process'
+import {schema} from '../server/api.mjs'
+const read=f=>fs.readFileSync(f,'utf8')
+fs.mkdirSync('dist',{recursive:true})
+fs.cpSync('public','dist',{recursive:true})
+fs.cpSync('src','dist',{recursive:true})
+const contact=process.env.SONARATE_CONTACT||''
+if(contact&&!/^[\p{L}\p{M}0-9 .@_+,-]{3,160}$/u.test(contact))throw Error('Use plain operator name and email')
+if(contact)fs.writeFileSync('dist/legal.js',read('src/legal.js').replace('__OPERATOR_CONTACT__',contact))
+fs.writeFileSync('schema.sql',schema)
+fs.copyFileSync('LICENSE','dist/LICENSE.txt')
+const files=['src','server','public','scripts','tests','.gitignore','package.json','schema.sql','LICENSE','README.md','wrangler.template.json','Start.command','Start.cmd','AGENTS.md'].filter(f=>fs.existsSync(f))
+fs.rmSync('dist/source.zip',{force:true})
+if(process.platform==='win32')execFileSync('tar',['-a','-cf','dist/source.zip',...files])
+else execFileSync('zip',['-qr','dist/source.zip',...files])
+const entry=read('public/index.html')
+const modules=['icons','rating','ttml','lyrics','library','art','legal','app']
+let all=''
+for(const m of modules){
+ const js=read('src/'+m+'.js')
+ const names=[...js.matchAll(/^export (?:async )?(?:class|function|const) (\w+)/gm)].map(x=>x[1]).join(',')
+ const src=js.replace(/^import .*$/gm,'').replace(/^export /gm,'')
+ all+=(names?'const {'+names+'}=':';')+'(()=>{\n'+src+'\nreturn {'+names+'}})();\n'
+}
+new Function(all)
+fs.writeFileSync('Sonarate.html',entry.replace(/<link rel="stylesheet".+<\/head>/,()=>'<style>'+read('src/lyrics.css')+read('src/style.css')+'</style></head>').replace(/<script type="module".+<\/script>/,()=>'<script>\n'+all+'\n</script>')+'\n<!--'+read('public/icons-license.txt').replaceAll('--','—')+'-->')
+console.log('Built dist/, schema.sql and Sonarate.html')
