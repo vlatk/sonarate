@@ -4,7 +4,7 @@ import {schema} from '../server/api.mjs'
 const unwrap=f=>fs.readFileSync(f,'utf8').replace(/^import .*$/gm,'').replace(/^export default .*/gm,'').replace(/^export /gm,'')
 const statements=schema.trim().split(/;\s*(?=CREATE |$)/).filter(Boolean)
 if(statements.some(x=>!/^CREATE (?:INDEX|TABLE|TRIGGER) IF NOT EXISTS/.test(x)))throw Error('Check migration')
-const code=[unwrap('src/rating.js'),unwrap('server/auth.mjs'),unwrap('server/community.mjs'),unwrap('server/api.mjs'),
+const code=[unwrap('src/rating.js'),unwrap('server/auth.mjs'),unwrap('server/community.mjs'),unwrap('server/youtube.mjs'),unwrap('server/api.mjs'),
 'const initSQL='+JSON.stringify(statements)+';',
 `let ready
 export default {

@@ -1,3 +1,4 @@
+import {youtubeSearch} from './youtube.mjs'
 import {authSchema,auth,current} from './auth.mjs'
 import {Rating,validate} from '../src/rating.js'
 import {communitySchema,community,communityIsAdmin} from './community.mjs'
@@ -72,6 +73,7 @@ export async function api(req,db,env={}){
  try{
  const u=new URL(req.url),path=u.pathname,post=req.method==='POST'
  check(post||req.method==='GET','method',405)
+ if(path==='/api/youtube')return youtubeSearch(req,db,env)
  let b={}
  if(post){
    check(req.headers.get('origin')===u.origin && req.headers.get('content-type')?.split(';')[0]==='application/json','forbidden',403)
