@@ -1,0 +1,40 @@
+#video{max-width:780px;width:91%;margin:16px auto 38px;padding:12px 20px;border:var(--edge);border-radius:20px;background:#ffffff06}
+#video[hidden]{display:none}
+#screen iframe{display:block;width:100%;min-height:200px;aspect-ratio:16/9;margin:14px auto;border:0;border-radius:12px;background:#080808}
+#video .line,.toolsline,.listeners{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#video .line{justify-content:space-between}
+#screen small{flex:1}
+.toolsline{margin:8px 0 0;justify-content:flex-end;color:#fff3e3b8}
+.toolsline button{font-size:13px;font-weight:550;min-height:34px}
+.toolsline button:first-child{margin-right:auto}
+.toolsline button:hover,.listeners button:hover,.variant:hover{color:var(--accent)}
+.listeners button,.variant{padding:10px 14px;border:var(--edge);border-radius:14px}
+.variant{margin:8px 0;width:100%;align-items:flex-start;flex-direction:column;text-align:left;overflow-wrap:anywhere}
+#variants{margin:15px 0}
+.histogram{display:flex;gap:8px;font-size:12px;text-align:center;margin-top:24px;align-items:flex-end}
+.histogram div{flex:1}
+.histogram i{display:block;margin:6px auto;background:linear-gradient(to top,color-mix(in srgb,var(--accent),transparent 80%),var(--accent));border-radius:6px 6px 0 0;max-width:40px}
+.clean #bar,.clean #lyrics,.clean #bottom,.clean .toolsline button:not([data-do=clean]),.clean .commit,.clean .sectionline,.clean .eyebrow{display:none}
+.clean .studio{display:block;max-width:540px;margin:auto}
+.clean .toolsline{height:0}
+.clean [data-do=clean]{position:fixed;right:12px;top:12px;opacity:.5}
+.clean .meta h1{font-size:clamp(23px,5.5vw,36px)}
+.clean .meta p{font-size:16px}
+.clean .hero{gap:16px}
+.clean .cell small{display:none}
+.clean .ring strong{font-size:clamp(22px,6vw,32px)}
+.clean main{padding-top:48px}
+.clean .queue{margin-top:22px}
+.sr-lyrics .sr-lyrics-empty-actions{flex-wrap:wrap;justify-content:center}
+.sr-lyrics .sr-lyrics-tools{gap:3px}
+.sr-lyrics .sr-lyrics-tools button{padding:6px}
+.sr-lyrics .sr-lyrics-head{flex-wrap:wrap}
+@media(min-width:901px) and (max-width:1090px){nav{gap:12px}nav button{font-size:13px}.navwrap{gap:14px}}
+@media(min-width:681px) and (max-width:820px){nav{gap:12px}nav button{font-size:12px}.brand{font-size:21px}.signin{max-width:90px}}
+@media(max-width:680px){nav button{width:25%}.toolsline{gap:8px}.toolsline button{font-size:12px}#video{padding:10px}#video .tabs{flex-wrap:wrap}.histogram{gap:4px}}
+
+
+.video-controls{display:flex;align-items:center;gap:12px;padding:8px 0}
+.video-controls input{min-width:40px;flex:1;accent-color:var(--accent)}
+.video-controls b{font-variant-numeric:tabular-nums;color:var(--accent)}
+.video-controls button{font-size:12px}

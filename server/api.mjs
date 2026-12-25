@@ -1,5 +1,6 @@
 import {authSchema,auth,current} from './auth.mjs'
 import {Rating,validate} from '../src/rating.js'
+import {communitySchema,community,communityIsAdmin} from './community.mjs'
 
 export const schema = authSchema + `
 CREATE TABLE IF NOT EXISTS notices (
@@ -17,13 +18,18 @@ CREATE TRIGGER IF NOT EXISTS clean_posts AFTER DELETE ON posts BEGIN
 END;
 CREATE TRIGGER IF NOT EXISTS clean_users BEFORE DELETE ON users BEGIN
  DELETE FROM posts WHERE kind='follow' AND ref=OLD.username;
-END;`
+END;` + communitySchema
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}})
 function check(ok,msg='invalid',status=400){if(!ok)throw Object.assign(Error(msg),{status})}
 const str=(v,n=100,required=true)=>{check(typeof v==='string' && (!required||v.trim()) && v.length<=n);return v.trim()}
 export function cleanTrack(t){
  check(t && typeof t.id==='string' && /^[a-z0-9-]{1,70}$/.test(t.id) && Number.isFinite(t.duration)&&t.duration>=1&&t.duration<=14400)
- return {id:t.id,title:str(t.title,140),artist:str(t.artist,140),duration:t.duration,album:str(t.album||'',140,false),art:Math.abs(parseInt(t.art)||0)%12}
+ const track={id:t.id,title:str(t.title,140),artist:str(t.artist,140),duration:t.duration,album:str(t.album||'',140,false),art:Math.abs(parseInt(t.art)||0)%12}
+ if(t.release!==undefined&&t.release!==''){
+  check(typeof t.release==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t.release),'release')
+  track.release=t.release.toLowerCase()
+ }
+ return track
 }
 export async function makePost(owner,username,post,get){
  const {kind,body:b={},ref=''}=post
@@ -51,12 +57,18 @@ export async function makePost(owner,username,post,get){
    if(kind==='comment'){data.text=str(b.text,400);key=crypto.randomUUID()}
  }else if(kind==='profile'){
    check(!ref);data.bio=str(b.bio,240,false);data.hue=Math.max(0,Math.min(360,parseInt(b.hue)||0))
+  if(b.photo!==undefined){
+   check(typeof b.photo==='string'&&b.photo.length<=26000&&
+    (b.photo===''||/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(b.photo)&&
+     (b.photo.length-'data:image/jpeg;base64,'.length)%4===0),'photo')
+   data.photo=b.photo
+  }
  }else if(kind==='follow'){
    check(/^[a-z0-9_]{3,32}$/.test(ref)&&ref!==username)
  }else check(false)
  return {id:kind+':'+owner+':'+key,owner,username,kind,ref,body:data,ts:Date.now()}
 }
-export async function api(req,db){
+export async function api(req,db,env={}){
  try{
  const u=new URL(req.url),path=u.pathname,post=req.method==='POST'
  check(post||req.method==='GET','method',405)
@@ -68,8 +80,9 @@ export async function api(req,db){
    try{b=JSON.parse(raw)}catch{check(false)}
    check(b&&typeof b==='object'&&!Array.isArray(b))
  }
- const a=await auth(req,db,path,b);if(a)return a
  const user=await current(req,db)
+ const c=await community(req,db,path,b,user,env);if(c)return c
+ const a=await auth(req,db,path,b);if(a)return a
  const q=(s,...args)=>args.length?db.prepare(s).bind(...args):db.prepare(s)
  if(post&&path==='/api/contact'){
    const reply=str(b.reply,160),message=str(b.message,2000)
@@ -86,9 +99,13 @@ export async function api(req,db){
  if(!post&&path==='/api/state'){
    const page=Math.max(0,Math.min(1000,parseInt(u.searchParams.get('page'))||0))
    const rows=(await q('SELECT p.*,u.username FROM posts p JOIN users u ON u.id=p.owner ORDER BY p.ts DESC,p.id LIMIT 151 OFFSET ?',150*page).all()).results
-   return json({user,posts:rows.slice(0,150).map(parse),more:rows.length>150})
+   return json({user:user?{...user,admin:communityIsAdmin(user,env)}:null,posts:rows.slice(0,150).map(parse),more:rows.length>150})
  }
- if(!post&&path==='/api/export'&&user)return json({user,posts:(await q('SELECT * FROM posts WHERE owner=?',user.id).all()).results.map(parse)})
+ if(!post&&path==='/api/export'&&user){
+  const cloudDrafts=(await q('SELECT track,data,updated FROM community_drafts WHERE owner=? ORDER BY track',user.id).all()).results
+   .map(row=>({track:row.track,...JSON.parse(row.data),updated:row.updated}))
+  return json({user,posts:(await q('SELECT * FROM posts WHERE owner=?',user.id).all()).results.map(parse),cloudDrafts})
+ }
  check(post&&user,'login',401)
  if(path==='/api/remove'){
    const entry=await get(str(b.id,280))
@@ -99,12 +116,9 @@ export async function api(req,db){
  check(path==='/api/post','missing',404)
  const p=await makePost(user.id,user.username,b,get)
  if(p.kind==='follow')check(await q('SELECT 1 FROM users WHERE username=?',p.ref).first(),'missing',404)
- const now=Date.now()
- const limit=await q('INSERT INTO auth_limits(key,hits,reset) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN reset<=? THEN 1 ELSE hits+1 END,reset=CASE WHEN reset<=? THEN excluded.reset ELSE reset END RETURNING hits','post:'+user.id,now+60000,now,now).first()
- check(limit.hits<=45,'limit',429)
  await q('INSERT INTO posts(id,owner,kind,ref,body,ts) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,ts=excluded.ts',p.id,p.owner,p.kind,p.ref,JSON.stringify(p.body),p.ts).run()
  return json({post:p})
  }catch(e){if(!e.status)console.error('Sonarate API:',e.message);return json({error:e.status?e.message:'server'},e.status||500)}
 }
-export default {fetch(req,env){return new URL(req.url).pathname.startsWith('/api/')?api(req,env.DB):env.ASSETS.fetch(req)}}
+export default {fetch(req,env){return new URL(req.url).pathname.startsWith('/api/')?api(req,env.DB,env):env.ASSETS.fetch(req)}}
 

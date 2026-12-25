@@ -30,3 +30,22 @@ END;
 CREATE TRIGGER IF NOT EXISTS clean_users BEFORE DELETE ON users BEGIN
  DELETE FROM posts WHERE kind='follow' AND ref=OLD.username;
 END;
+CREATE TABLE IF NOT EXISTS community_drafts (
+ owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ track TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL,
+ PRIMARY KEY(owner,track)
+);
+CREATE TABLE IF NOT EXISTS community_reports (
+ id TEXT PRIMARY KEY, post_id TEXT NOT NULL, reporter TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ reason TEXT NOT NULL, created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+ UNIQUE(post_id,reporter)
+);
+CREATE INDEX IF NOT EXISTS idx_community_reports_created ON community_reports(created DESC);
+CREATE TABLE IF NOT EXISTS community_blocks (
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ reason TEXT NOT NULL, created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS community_limits (
+ key TEXT PRIMARY KEY, hits INTEGER NOT NULL, reset INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_community_limits_reset ON community_limits(reset);

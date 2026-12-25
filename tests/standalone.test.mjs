@@ -17,10 +17,10 @@ test('bundled HTML initializes, switches tracks and languages, and seeks in a DO
  assert.ok(!script.includes('type="module"'))
  const noop=()=>{},nodes=new Map(),storage=new Map(),events={},listeners={}
  const ctx=new Proxy({createRadialGradient:()=>({addColorStop:noop}),getImageData:()=>({data:new Uint8Array(4)})},{get:(t,k)=>t[k]||noop})
- const element=()=>({style:{setProperty:noop},dataset:{},children:[],classList:{add:noop,toggle:noop,remove:noop},setAttribute:noop,append:noop,remove:noop,replaceChildren:noop,addEventListener:noop,removeEventListener:noop,querySelector:find,querySelectorAll:()=>[],getContext:()=>ctx,toDataURL:()=>'data:image/jpeg;base64,',close:noop,showModal:noop})
+ const element=()=>({style:{setProperty:noop},dataset:{},children:[],classList:{add:noop,toggle:noop,remove:noop},setAttribute:noop,insertAdjacentHTML:noop,append:noop,remove:noop,replaceChildren:noop,addEventListener:noop,removeEventListener:noop,querySelector:find,querySelectorAll:()=>[],getContext:()=>ctx,toDataURL:()=>'data:image/jpeg;base64,',close:noop,showModal:noop})
  function find(s){if(!nodes.has(s))nodes.set(s,element());return nodes.get(s)}
  const document={documentElement:element(),querySelector:find,querySelectorAll:()=>[],createElement:element,addEventListener:(k,cb)=>events[k]=cb,removeEventListener:noop}
- const env={document,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},location:{protocol:'file:',hash:''},scrollTo:noop,history:{replaceState:noop},requestAnimationFrame:noop,cancelAnimationFrame:noop,addEventListener:(k,v)=>listeners[k]=v,setInterval:noop,Audio:class{pause(){}removeAttribute(){}load(){}},performance}
+ const env={document,clearTimeout:noop,setTimeout:noop,matchMedia:()=>({matches:false}),localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},location:{protocol:'file:',hash:''},scrollTo:noop,history:{replaceState:noop},requestAnimationFrame:noop,cancelAnimationFrame:noop,addEventListener:(k,v)=>listeners[k]=v,setInterval:noop,Audio:class{addEventListener(){}pause(){}removeAttribute(){}load(){}},performance}
  vm.runInNewContext(script,env)
  await new Promise(r=>setImmediate(r))
  assert.match(find('#view').innerHTML,/Afterglow/)

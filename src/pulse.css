@@ -1,0 +1,30 @@
+/* The ring and waveform remain usable when motion or audio analysis is unavailable. */
+.ring {
+  isolation: isolate;
+}
+.ring svg {
+  scale: var(--pulse-scale, 1);
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 45%, transparent));
+}
+.ring .pulse-ripple {
+  position: absolute;
+  inset: 3%;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 8px var(--accent), inset 0 0 5px var(--accent);
+  pointer-events: none;
+  opacity: 0;
+  animation: sonarate-ring-ripple 950ms cubic-bezier(.15,.55,.3,1) both;
+}
+@keyframes sonarate-ring-ripple {
+  0% { transform: scale(1); opacity: calc(.85 * var(--pulse-strength, 1)); }
+  35% { opacity: calc(.45 * var(--pulse-strength, 1)); }
+  100% { transform: scale(1.48); opacity: 0; }
+}
+#wave i {
+  min-width: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring .pulse-ripple { display: none; animation: none; }
+  .ring svg { scale: 1; }
+}

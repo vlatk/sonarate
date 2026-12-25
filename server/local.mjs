@@ -11,9 +11,9 @@ export function adapter(sql){
  return {bind,...bind()}
  }}
 }
-export async function serve(req,db){
+export async function serve(req,db,env=process.env){
  const u=new URL(req.url)
- if(u.pathname.startsWith('/api/'))return api(req,db)
+ if(u.pathname.startsWith('/api/'))return api(req,db,env)
  let name=u.pathname==='/'?'index.html':u.pathname.slice(1)
  if(!/^[a-zA-Z0-9_-]+\.(js|html|css|txt|zip)$/.test(name))return new Response('',{status:404})
  const type={js:'text/javascript',css:'text/css',html:'text/html',txt:'text/plain',zip:'application/zip'}[name.split('.').pop()]
