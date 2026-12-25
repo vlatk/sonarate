@@ -16,7 +16,7 @@ fs.rmSync('dist/source.zip',{force:true})
 if(process.platform==='win32')execFileSync('tar',['-a','-cf','dist/source.zip',...files])
 else execFileSync('zip',['-qr','dist/source.zip',...files])
 const entry=read('public/index.html')
-const modules=['icons','rating','ttml','lyrics','library','art','legal','catalog','providers','pulse','studio','app']
+const modules=['icons','rating','ttml','lyrics','library','art','legal','catalog','providers','pulse','studio','youtube','app']
 // Version the entire module graph together, including nested imports.
 const assets=fs.readdirSync('src').filter(f=>/\.(js|css)$/.test(f)).sort()
 const digest=createHash('sha256').update(entry)

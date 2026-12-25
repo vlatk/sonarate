@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 alpha · 2026-12-25
+
+- Search YouTube directly in the studio by title or link. See preview images, duration and channel, then play or queue a video.
+- Follow the visible embedded player for ratings, lyrics, pauses and seeks. Leave skipped sections unrated.
+- Keep the YouTube API key on the server and limit metadata requests.
+
 ## 0.2.0 alpha · 2026-12-25
 
 - Added local bass-responsive rings, decoded waveforms, tap tempo and a clean recording view.

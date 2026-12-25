@@ -1,3 +1,4 @@
+import {mountYoutube,youtubeTrack,youtubeId} from './youtube.js'
 import {lookupLyrics} from './providers.js'
 import {createPulse} from './pulse.js'
 import {videoId,beatClock,thumbnail,distribution} from './studio.js'
@@ -24,7 +25,7 @@ let posts=[],user=null,online=!fileMode,route='',period=7,following=false,lyrics
 const audio=new Audio(),media={},pictures={},colors={},searchHits=new Map(),sessionFiles={}
 let tracks=get('tracks',[]),queue=[...tracks,...demos],track=queue.find(t=>t.id===get('now',''))||queue[0],at=0,playing=false,engine,base=0,source='',gain=get('gain',.85),lastSave=0,showGraph=false,gen=0
 let trial=()=>track.id.startsWith('demo-'),draftKey=()=> 'draft.'+(user?.id||'guest')+'.'+track.id
-const image=t=>pictures[t.id]||cover(t.art||0)
+const image=t=>pictures[t.id]||(youtubeId(t.id)?thumb(youtubeId(t.id)):cover(t.art||0))
 const trackOf=id=>queue.find(t=>t.id===id)||posts.find(p=>p.body.track?.id===id)?.body.track||searchHits.get(id)
 const rates=()=>posts.filter(p=>p.kind==='rating'),own=p=>user&&p.owner===user.id
 const pp=(name,k)=>posts.filter(p=>p.kind===k&&p.username===name)
@@ -84,7 +85,7 @@ async function recoverDraft(){
  const key=draftKey(),rev=revision,g=gen
  try{
   const {draft}=await api('draft?track='+encodeURIComponent(track.id))
-  if(g!==gen||key!==draftKey()||rev!==revision||playing||!draft||draft.duration!==track.duration)return
+  if(youtube||g!==gen||key!==draftKey()||rev!==revision||playing||!draft||draft.duration!==track.duration)return
   const local=get(key,null)
   if(!local||draft.updated>(local.updated||0)){
    put(key,draft);restore();paint()
@@ -122,21 +123,28 @@ async function loadTrack(t){
  restore();appearance();render();recoverDraft();autoLookup()
 }
 function sample(){
+ if(youtube){youtube.read();return}
  if(!playing)return
  const t=Math.max(0,Math.min(track.duration,source?audio.currentTime:base+performance.now()/1000))
  engine.tick(t);at=t
 }
 function pause(){
+ if(youtube){youtube.pause();if(playing){playing=false;save(true);flush();paint()}return}
  if(!playing)return
  sample();playing=false;audio.pause();save(true);flush();paint()
 }
 function seek(t){
  sample();at=Math.min(track.duration,Math.max(0,t));engine.seek(at)
- base=at-performance.now()/1000;if(source)audio.currentTime=at;save(true);paint()
+ base=at-performance.now()/1000;if(source)audio.currentTime=at;youtube?.seek(at);save(true);paint()
 }
 async function play(){
  if(playing){pause();return}
  if(at>=track.duration)seek(0)
+ if(!source&&youtubeId(track.id)){
+  if(!youtube)runVideo()
+  else{$('#screen').scrollIntoView({block:'nearest',behavior:'instant'});youtube.play()}
+  return
+ }
  if(track.local&&!source){notify(l('Добавьте локальный файл заново','Import your local file again'));return}
  if(source){pulse.activate();audio.currentTime=at;try{await audio.play()}catch{return notify(l('Формат не поддерживается браузером','Format not supported'))}}
  base=at-performance.now()/1000;playing=true;paint()
@@ -148,33 +156,37 @@ function finish(){if(!playing)return;engine.tick(track.duration);at=track.durati
  if(trial())notify(l('Демо завершено','Demo finished'));else publish()}
 audio.onended=finish
 audio.onpause=()=>{if(source&&!audio.ended&&playing&&audio.paused)pause()}
-setInterval(()=>{if(!playing)return;sample();if(at>=track.duration)return finish();paint();if(Date.now()-lastSave>2000){save(true);lastSave=Date.now()}},120)
+setInterval(()=>{if(youtube){youtube.read();return}if(!playing)return;sample();if(at>=track.duration)return finish();paint();if(Date.now()-lastSave>2000){save(true);lastSave=Date.now()}},120)
 addEventListener('pagehide',()=>{sample();save(playing);flush()})
 function go(url){modal.close();if(location.hash==='#'+url)render();else location.hash=url}
 async function select(t){
  if(!t||!Number.isFinite(t.duration)||t.duration<1||t.duration>14400)return
- pause();save();flush();track=t
+ pause();releaseVideo();save();flush();track=t
  if(!queue.some(q=>q.id===t.id)){tracks.unshift(t);updateQueue()}
  modal.close();if(location.hash!=='#studio')history.replaceState(null,'','#studio')
  await loadTrack(t)
+ if(t===track&&!t.local&&youtubeId(t.id))runVideo()
 }
 function updateQueue(){queue=[...tracks,...demos];put('tracks',tracks)}
 function nav(){
  const items=[['studio','audio-lines',l('Студия','Studio')],['hot','flame',l('Горячее','Hot songs')],['discover','radio',l('Открытия','Discover')],['lists','list-music',l('Подборки','Lists')]]
  $('#bar').innerHTML='<div class="navwrap"><button class="brand" data-do="go/studio">'+ico('audio-lines',34)+'Sonarate</button><nav>'+items.map(([url,ic,n])=>btn('go/'+url,ic,n,route===url?'current':'')).join('')+'</nav><div class="navtail">'+ib('search','search',l('Поиск','Search'))+btn('lang','',lang.toUpperCase(),'lang')+(user?btn('go/user/'+user.username,'user',user.username,'signin'):btn('account','user',l('Войти','Sign in'),'signin'))+'</div></div>'
- $('#bottom').innerHTML='<span>Sonarate &nbsp;·&nbsp; α 0.2</span>'+btn('legal','',l('Правила и конфиденциальность','Terms & privacy'))+btn('about','',l('О проекте','About'))+ib('settings','settings',l('Настройки','Settings'))
+ $('#bottom').innerHTML='<span>Sonarate &nbsp;·&nbsp; α 0.3</span>'+btn('legal','',l('Правила и конфиденциальность','Terms & privacy'))+btn('about','',l('О проекте','About'))+ib('settings','settings',l('Настройки','Settings'))
 }
 function render(){
+ const resume=!!youtube&&playing
+ releaseVideo()
  lyricsDestroy?.();lyricsDestroy=null
  document.documentElement.lang=lang
  const [tab,arg]=(location.hash.slice(1)||'studio').split('/')
  route=tab;if(tab!=='studio')clean=false
- document.documentElement.classList.toggle('clean',clean);nav();videoPanel()
+ document.documentElement.classList.toggle('clean',clean);nav()
  let content=tab==='discover'?discover():tab==='hot'?hot():tab==='lists'?lists(arg):tab==='user'?profile(arg):tab==='song'?song(arg):studio()
  $('#view').innerHTML=content
  if($('#lyrics'))mountReader()
  if($('#scale'))bindScale()
  paint()
+ if(resume&&route==='studio')runVideo()
 }
 addEventListener('hashchange',()=>{render();scrollTo(0,0)})
 function mountReader(){
@@ -194,11 +206,12 @@ function waveform(){
  return Array.from({length:110},(_,i)=>'<i style="height:'+Math.round(9+(14+rand()*74)*(.64+.36*Math.sin(i/7)**2))+'%"></i>').join('')
 }
 function studio(){
- const now=trial()?l('Демо без звука','Silent demo'):track.local?l('Локальный файл','Local file'):l('Внешний таймер','External timer')
+ const now=!track.local&&youtubeId(track.id)?'YouTube':trial()?l('Демо без звука','Silent demo'):track.local?l('Локальный файл','Local file'):l('Внешний таймер','External timer')
  const labels=ru?['Шедевр','Потрясающе','Отлично','Хорошо','Неплохо','Средне','Слабо','Плохо','Ужасно','Кошмар','Мимо']:['Perfect','Amazing','Great','Good','Decent','Okay','Weak','Bad','Awful','Terrible','Skip']
  return `<div class="studio"><section class="left">
+ ${youtubeForm(true)}
  <div class="hero"><img class="cover" src="${image(track)}" alt=""><div class="meta">
- <button class="eyebrow" data-do="add">${ico(trial()?'audio-lines':track.local?'headphones':'timer',16)}${now}</button>
+ <button class="eyebrow" data-do="add">${ico(trial()?'audio-lines':track.local?'headphones':youtubeId(track.id)?'play':'timer',16)}${now}</button>
  <h1>${esc(track.title)}</h1><p>${esc(track.artist)}</p>
  <div class="credit">${l('Оценивает','Rating by')} <button data-do="${user?'go/user/'+user.username:'account'}">${esc(user?'@'+user.username:l('Гость','Guest'))}</button></div></div>
  <div class="overall"><span>Overall</span><div class="ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="51"/><circle id="arc" cx="56" cy="56" r="51" pathLength="100"/></svg><strong id="score">–</strong><small>/ 10</small></div></div></div>
@@ -206,9 +219,10 @@ function studio(){
  <div class="transport">${ib('prev','skip-back',l('Предыдущая','Previous'))}${ib('play','play',l('Воспроизвести','Play'),'play')}${ib('next','skip-forward',l('Следующая','Next'))}
  <time id="at"></time><div id="wave">${waveform()}<input type="range" min="0" max="${track.duration}" step="0.01" value="${at}" id="seek" aria-label="${l('Перемотка','Seek')}"></div><time>${time(track.duration)}</time>
  ${source?ib('volume',gain?'volume-2':'volume-x',l('Громкость','Volume')):ib('reset','rotate-ccw',l('Сбросить сессию','Reset session'))}</div>
- <div class="toolsline">${btn('options','disc-3',l('Обложка и текст','Artwork & lyrics'))}${!source?'<button data-do="bpm">'+ico('audio-waveform',16)+'<span id="tempo">'+esc(get('bpm.'+track.id,120))+' BPM</span></button>':''}${ib('video','link-2','YouTube')}${ib('clean',clean?'minimize-2':'maximize-2',clean?l('Выйти','Exit'):l('Чистый режим','Clean mode'))}</div>
+ <div class="toolsline">${btn('options','disc-3',l('Обложка и текст','Artwork & lyrics'))}${!source?'<button data-do="bpm">'+ico('audio-waveform',16)+'<span id="tempo">'+esc(get('bpm.'+track.id,120))+' BPM</span></button>':''}${get('video.'+track.id,'')?ib('old-video','link-2','YouTube'):''}${ib('clean',clean?'minimize-2':'maximize-2',clean?l('Выйти','Exit'):l('Чистый режим','Clean mode'))}</div>
+ <section id="video" hidden></section>
  <div class="sectionline"><div class="tabs">${btn('queue','list-music',l('Треклист','Tracklist'),!showGraph?'selected':'')}${btn('graph','chart-spline',l('График','Graph'),showGraph?'selected':'')}</div>${btn('add','plus',l('Добавить','Add track'),'add')}</div>
- ${showGraph?'<div id="plot"></div>':'<div class="queue">'+queue.map((t,i)=>row(t,i)).join('')+'</div>'}
+ <div id="trackrows">${trackRows()}</div>
  ${!trial()?'<div class="commit"><small id="progress"></small>'+btn('reset','rotate-ccw',l('Сбросить','Reset'))+btn('publish','check',l('Опубликовать','Publish'),'primary')+'</div>':''}
  </section><aside id="lyrics"></aside></div>`
 }
@@ -235,11 +249,6 @@ function paint(){
  $('#at').textContent=time(at);$('#seek').value=at
  $$('#wave i').forEach((el,i)=>el.classList.toggle('lit',i/110<p))
  const playBtn=$('.play');if(playBtn.dataset.state!==String(playing)){playBtn.innerHTML=ico(playing?'pause':'play',22);playBtn.dataset.state=playing;playBtn.title=playing?l('Пауза','Pause'):l('Старт','Play');playBtn.setAttribute('aria-label',playBtn.title)}
- if($('#video-rate')&&$('#screen iframe')){
-  $('#video-time').textContent=time(at);$('#video-rate').value=v??5;$('#video-value').textContent=v??'–'
-  const toggle=$('.timer-btn')
-  if(toggle.dataset.state!==String(playing)){toggle.innerHTML=ico(playing?'pause':'play');toggle.dataset.state=playing}
- }
  if($('#row-score'))$('#row-score').textContent=score(stats.average)
  if($('#progress'))$('#progress').textContent=l('Оценено ','Rated ')+Math.floor(stats.coverage*100)+'%'+(stats.coverage<.8?l(' · минимум 80%',' · 80% required'):'')
  if($('#plot'))$('#plot').innerHTML=graph(curve(track.duration,engine.segments),track.duration)
@@ -295,11 +304,62 @@ function lists(id){
  return '<section class="page">'+heading(p.body.name,own(p)?ib('remove/'+p.id,'trash-2',l('Удалить','Delete')):ib('report/'+p.id,'info',l('Пожаловаться','Report')))+'<div class="line">'+esc([p.username,...p.body.editors].map(n=>'@'+n).join(' · '))+ib('share/lists/'+p.id,'share-2',l('Поделиться','Share'))+'</div>'+
  (editable(p)?btn('pick/'+p.id,'plus',l('Добавить трек','Add a track')):'')+posts.filter(x=>x.kind==='entry'&&x.ref===id).reverse().map((x,i)=>row(x.body.track,i,(own(x)||own(p))?ib('remove/'+x.id,'x',l('Удалить','Remove')):ib('song/'+x.body.track.id,'chevron-right',l('Открыть','Open')))).join('')+'</section>'
 }
-function add(){
- show(l('Добавить трек','Add a track'),'<div class="choices">'+btn('upload','folder-open',l('Выбрать аудиофайлы','Choose audio files'))+btn('search','search',l('Поиск по каталогу','Search catalog'))+btn('manual','timer',l('Таймер или видео YouTube','Timer or YouTube video'))+'</div><p>'+l('Файлы остаются в вашем браузере. Для музыки на другом устройстве запустите таймер одновременно с песней.','Files stay in this browser. Start the timer together with your song on another device.')+'</p>')
+let searchGeneration=0,ytItems=new Map()
+function youtubeForm(inline=false,value=''){
+ const hint=l('Песня, исполнитель или ссылка YouTube','Song, artist or YouTube link')
+ return '<form class="yt-find" data-form="youtube"'+(inline?' id="quick-search"':'')+'>'+ico('search',20)+'<input type="search" name="q" value="'+esc(value)+'" maxlength="400" required aria-label="'+hint+'" placeholder="'+hint+'" '+(inline?'':'autofocus')+'><button type="submit" class="primary" aria-label="'+l('Искать на YouTube','Search YouTube')+'">'+ico('arrow-right',19)+'</button></form>'
 }
-function search(){
- show(l('Поиск','Search'),form('search','<input name="q" type="search" autofocus required placeholder="'+l('Трек, исполнитель или @пользователь','Song, artist or @username')+'">',l('Искать','Search'))+'<div id="results"></div><small>'+l('Поиск по названию обращается к MusicBrainz. Запросы @ остаются в Sonarate.','Title searches use MusicBrainz. @ searches stay in Sonarate.')+'</small>')
+function add(){search()}
+function search(value=''){
+ ++searchGeneration
+ show(l('Найти песню','Find a song'),youtubeForm(false,value)+'<div class="sources">'+btn('upload','folder-open',l('Мой файл','My file'))+btn('catalog','library',l('Каталог','Catalog'))+btn('manual','timer',l('Таймер','Timer'))+'</div><div id="yt-results" aria-live="polite"></div><small>'+l('Поиск и видео через YouTube. Поиск по @нику остаётся в Sonarate.','Search and video by YouTube. @username searches stay in Sonarate.')+'</small>')
+}
+function thumb(id){return 'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg'}
+async function findYoutube(raw){
+ const q=raw.trim()
+ if(!q)return
+ if(q.startsWith('@')){catalog();modal.querySelector('[name=q]').value=q;return find(q)}
+ const box=$('#yt-results'),seq=++searchGeneration,id=videoId(q)
+ if(!id&&(/^https?:\/\//i.test(q)||q.length>150)){box.textContent=l('Проверьте ссылку или введите название песни.','Check the link or enter a song name.');return}
+ if(fileMode){box.innerHTML='<a href="https://sonarate.vlatk.com" target="_blank" rel="noopener">'+l('Для поиска YouTube откройте Sonarate в интернете','Open Sonarate online for YouTube search')+ico('external-link')+'</a>';return}
+ box.textContent=l('Ищу на YouTube…','Searching YouTube…')
+ const errors={
+  limit:l('Слишком много запросов. Попробуйте через минуту.','Too many requests. Try again in a minute.'),
+  quota:l('Дневной лимит поиска исчерпан. Вставьте ссылку на видео.','Daily search limit reached. Try a video link.'),
+  unconfigured:l('Поиск YouTube не настроен на этом сервере.','YouTube search is not configured on this server.'),
+  unavailable:l('YouTube временно недоступен. Повторите поиск позже.','YouTube is unavailable. Try again later.')
+ }
+ try{
+  const response=await fetch('./api/youtube?'+(id?'id='+id:'q='+encodeURIComponent(q)),{signal:AbortSignal.timeout(18000)})
+  const data=await response.json()
+  if(seq!==searchGeneration||!modal.open||box!==$('#yt-results'))return
+  if(!response.ok){box.textContent=errors[data.error]||errors.unavailable;return}
+  ytItems=new Map(data.items.map(item=>[item.videoId,item]))
+  if(!ytItems.size){box.textContent=id?l('Видео недоступно для встраивания. Попробуйте другую версию.','Video unavailable for embedding. Try another version.'):l('Нет доступных видео. Попробуйте другое название.','No playable matches. Try another title.');return}
+  if(id)return startItem(id)
+  box.innerHTML='<div class="yt-caption">YouTube · '+data.items.length+'</div>'+data.items.map(item=>{
+   const vid=item.videoId
+   if(!/^[A-Za-z0-9_-]{11}$/.test(vid))return ''
+   return '<div class="yt-result"><button class="yt-pick" data-do="ytplay/'+vid+'" type="button" aria-label="'+esc(l('Включить ','Play ')+item.title)+'"><span class="yt-shot"><img src="'+thumb(vid)+'" alt="" loading="lazy"><time>'+time(item.duration)+'</time></span><span class="yt-meta"><b>'+esc(item.title)+'</b><small>'+esc(item.channel)+'</small></span>'+ico('play',17)+'</button>'+ib('ytqueue/'+vid,'list-plus',l('В треклист','Add to tracklist'))+'</div>'
+  }).join('')
+ }catch{if(seq===searchGeneration)box.textContent=errors.unavailable}
+}
+async function startItem(id,enqueue=false){
+ const item=ytItems.get(id)
+ if(!item)return
+ const t=youtubeTrack(item)
+ const existing=tracks.find(x=>x.id===t.id)
+ if(!existing){tracks.unshift(t);updateQueue()}
+ if(enqueue){
+  notify(existing?l('Уже в треклисте','Already in tracklist'):l('Добавлено в треклист','Added to tracklist'))
+  if($('#trackrows')&&!showGraph)$('#trackrows').innerHTML=trackRows()
+  return
+ }
+ clean=false
+ await select(existing||t)
+}
+function catalog(){
+ show(l('Каталог','Catalog'),form('search','<input name="q" type="search" autofocus required placeholder="'+l('Трек, исполнитель или @пользователь','Song, artist or @username')+'">',l('Искать','Search'))+'<div id="results"></div><small>'+l('Поиск по названию обращается к MusicBrainz. Запросы @ остаются в Sonarate.','Title searches use MusicBrainz. @ searches stay in Sonarate.')+'</small>')
 }
 async function find(q){
  const res=$('#results'),lower=q.toLowerCase(),people=[...new Set(posts.map(p=>p.username))].filter(n=>n.includes(lower.replace(/^@/,'')))
@@ -371,11 +431,10 @@ async function action(cmd){
   if(hasText(track.id)&&!confirm(l('Заменить текущий текст?','Replace current lyrics?')))return
   applyText(versions[k]);modal.close()
  }
- if(a==='video')show('YouTube',form('video',input('url',l('Ссылка на видео','Video link'),'','type="url" required autofocus placeholder="https://youtu.be/…"')+'<small>'+l('Откроется встроенный плеер YouTube. Google получит IP и ID видео. Ссылка останется на устройстве. Для оценки используйте внешний таймер.','Loads the YouTube player. Google receives your IP and the video ID. The link stays on this device. Use the external timer for ratings.')+'</small>',l('Загрузить видео','Load video')))
- if(a==='watch')showVideo()
- if(a==='stopvideo')videoPanel(true)
- if(a==='unlink'){put('video.'+track.id,'');videoPanel(true)}
- if(a==='clean'){clean=!clean;render();scrollTo(0,0)}
+ if(a==='ytplay'||a==='ytqueue')return startItem(k,a==='ytqueue')
+ if(a==='old-video'){const url='https://youtu.be/'+get('video.'+track.id,'');search(url);return findYoutube(url)}
+ if(a==='catalog')catalog()
+ if(a==='clean')setClean(!clean)
  if(a==='bpm'){
   const bpm=clock.tap(at,performance.now())
   if(bpm){put('bpm.'+track.id,bpm);$('#tempo').textContent=bpm+' BPM';const tap=$('.video-controls [data-do=bpm]');if(tap)tap.textContent=bpm+' BPM'}
@@ -405,7 +464,7 @@ async function action(cmd){
  if(a==='add')add()
  if(a==='upload'||a==='bind'){bindTo=a==='bind'?t:null;$('#files').multiple=!bindTo;$('#files').click()}
  if(a==='search')search()
- if(a==='manual')show(l('Внешний таймер','External timer'),form(a,input('title',l('Название','Title'),'','autofocus required maxlength="140"')+input('artist',l('Исполнитель','Artist'),'','required maxlength="140"')+input('album',l('Альбом','Album'),'','maxlength="140"')+input('duration',l('Длительность (мин:сек)','Duration (min:sec)'),'','placeholder="3:30" required pattern="[0-9]{1,3}:[0-5][0-9]"')+input('video',l('Ссылка YouTube (по желанию)','YouTube link (optional)'),'','type="url" placeholder="https://youtu.be/…"')+'<small>'+l('Если указать ссылку, ниже откроется плеер YouTube. Google получит IP и ID видео. Таймер нужно запустить отдельно.','Adding a link loads a YouTube player below. Google receives your IP and video ID. Start the timer separately.')+'</small>',l('Добавить','Add')))
+ if(a==='manual')show(l('Внешний таймер','External timer'),form(a,input('title',l('Название','Title'),'','autofocus required maxlength="140"')+input('artist',l('Исполнитель','Artist'),'','required maxlength="140"')+input('album',l('Альбом','Album'),'','maxlength="140"')+input('duration',l('Длительность (мин:сек)','Duration (min:sec)'),'','placeholder="3:30" required pattern="[0-9]{1,3}:[0-5][0-9]"'),l('Добавить','Add')))
  if(a==='more'&&t)show(t.title,'<div class="choices">'+(k.startsWith('demo-')?btn('choose/'+k,'audio-lines',l('Демо без звука','Silent demo')):btn('song/'+k,'disc-3',l('Страница песни','Song page'))+btn('addlist/'+k,'list-plus',l('В подборку','Add to list'))+btn('bind/'+k,'file-music',l('Привязать аудиофайл','Attach audio file'))+btn('forget/'+k,'trash-2',l('Убрать с устройства','Remove from device')))+(t.album?btn('album/'+k,'library',t.album):'')+'</div>')
  if(a==='forget'&&t&&confirm(l('Удалить файл, текст и черновик с этого устройства?','Remove file, lyrics and draft from this device?'))){
  if(track.id===k)await select(demos[0])
@@ -414,7 +473,12 @@ async function action(cmd){
  localStorage.removeItem('sonarate.lyrics.'+k);localStorage.removeItem('sn.video.'+k);localStorage.removeItem('sn.bpm.'+k);localStorage.removeItem('sn.draft.'+(user?.id||'guest')+'.'+k);modal.close();render()
  }
  if(a==='album'&&t)await album(t)
- if(a==='graph'||a==='queue'){showGraph=a==='graph';render()}
+ if(a==='graph'||a==='queue'){
+  showGraph=a==='graph'
+  $('#trackrows').innerHTML=trackRows()
+  for(const name of ['graph','queue'])$('[data-do='+name+']').classList.toggle('selected',a===name)
+  paint()
+ }
  if(a==='publish')publish()
  if(a==='confirm'&&logged()){
  const {local,...meta}=track
@@ -447,7 +511,7 @@ async function action(cmd){
  }
  if(a==='legal')show(l('Правила Sonarate','Sonarate terms'),legal(ru)+(online?btn('contact','send',l('Написать оператору','Contact operator'),'primary'):''))
  if(a==='contact')show(l('Написать оператору','Contact operator'),form(a,input('reply',l('Почта для ответа','Reply email'),'','required type="email" maxlength="160"')+label(l('Обращение','Message'),'<textarea required name="message" maxlength="2000"></textarea>')+'<small>'+l('Текст и адрес получит только оператор приложения.','Only the operator can access your message and email.')+'</small>',l('Отправить','Submit')))
- if(a==='about')show('Sonarate', '<p>'+l('Выберите оценку от 10 до 0. Она действует до следующего изменения. Итог зависит от того, сколько времени вы слушали с каждой оценкой. Паузы и пропуски не учитываются.','Select a rating from 10 to 0. It holds until you change it. Overall is weighted by time. Pauses and skipped sections do not count.')+'</p><p>'+l('Демонстрационные записи вымышлены и работают без звука. Добавьте свой аудиофайл или включите таймер. Пробел — старт и пауза.','Demo tracks are fictional and silent. Import an audio file or start the external timer. Press Space to play or pause.')+'</p>'+btn('legal','info',l('Правила и лицензия','Terms and license')))
+ if(a==='about')show('Sonarate', '<p>'+l('Выберите оценку от 10 до 0. Она действует до следующего изменения. Итог зависит от того, сколько времени вы слушали с каждой оценкой. Паузы и пропуски не учитываются.','Select a rating from 10 to 0. It holds until you change it. Overall is weighted by time. Pauses and skipped sections do not count.')+'</p><p>'+l('Введите название или ссылку YouTube и выберите видео. Оценка и текст следуют за плеером. Для музыки на другом устройстве есть отдельный таймер. Демо без звука.','Enter a YouTube title or link and select a video. Ratings and lyrics follow playback. Use the timer for music on another device. Demos are silent.')+'</p>'+btn('legal','info',l('Правила и лицензия','Terms and license')))
 }
 document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-do]');if(!el||el.dataset.pending)return
@@ -455,19 +519,21 @@ document.addEventListener('click',async e=>{
  try{await action(el.dataset.do)}catch(err){if(modal.open)show(l('Ошибка','Error'),empty(err.message));else notify(err.message)}finally{delete el.dataset.pending}
 })
 document.addEventListener('keydown',e=>{if(modal.open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||!$('#scale')||e.ctrlKey||e.altKey||e.metaKey)return
- if(e.key==='Escape'&&clean){clean=false;render();return}
+ if(e.key==='Escape'&&clean){setClean(false);return}
  if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)play()}
  if(/^\d$/.test(e.key))rate(+e.key)
+})
+document.addEventListener('submit',e=>{
+ if(e.target.id!=='quick-search')return
+ e.preventDefault()
+ const q=e.target.elements.q.value.trim()
+ if(q){search(q);findYoutube(q)}
 })
 modal.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,[a,k]=f.dataset.form.split('/'),b=Object.fromEntries(new FormData(f))
  const submit=f.querySelector('.primary');submit.disabled=true
  try{
- if(a==='video'){
-  const id=videoId(b.url)
-  if(!id)throw Error(l('Проверьте ссылку YouTube','Check your YouTube URL'))
-  put('video.'+track.id,id);modal.close();videoPanel(true);showVideo();return
- }
+ if(a==='youtube')return await findYoutube(b.q)
  if(a==='lyrics')return await searchText(true,b)
  if(a==='report'){await api('report',{postId:k,reason:b.reason});modal.close();notify(l('Жалоба отправлена','Report submitted'));return}
  if(a==='edit'){
@@ -479,12 +545,8 @@ modal.addEventListener('submit',async e=>{
  if(a==='manual'){
  const [m,s]=b.duration.split(':').map(Number);b.duration=m*60+s
  if(b.duration<1||b.duration>14400||!b.title.trim()||!b.artist.trim())throw Error(l('Проверьте данные','Check values'))
- const id=videoId(b.video)
- if(b.video&&!id)throw Error(l('Проверьте ссылку YouTube','Check your YouTube URL'))
- delete b.video;b.id=trackId(b);b.art=tracks.length%12
- if(id)put('video.'+b.id,id)
+ b.id=trackId(b);b.art=tracks.length%12
  await select(trackOf(b.id)||b)
- if(id){videoPanel(true);showVideo()}
  return
  }
  if(a==='newlist'){
@@ -560,26 +622,59 @@ async function searchText(manual,query={}){
   if(match)applyText(match)
  }
 }
-function videoPanel(force=false){
- const panel=$('#video'),id=get('video.'+track.id,'')
- if(route!=='studio'||clean){panel.hidden=true;panel.innerHTML='';panel.dataset.track='';return}
- panel.hidden=false
- if(!force&&panel.dataset.track===track.id&&panel.querySelector('iframe'))return
- panel.dataset.track=track.id
- panel.innerHTML='<div class="line"><strong>YouTube</strong><div class="tabs">'+(id?btn('watch','play',l('Загрузить видео','Load video'))+ib('unlink','x',l('Убрать ссылку','Remove link')):'')+btn('video','link-2',id?l('Изменить','Change'):l('Добавить ссылку','Add link'))+'</div></div><div id="screen"></div>'
+let youtube=null
+function releaseVideo(){
+ if(!youtube)return
+ const old=youtube;youtube=null
+ if(playing){playing=false;save(true);flush()}
+ old.destroy()
 }
-function showVideo(){
- const id=get('video.'+track.id,'')
- if(!/^[a-zA-Z0-9_-]{11}$/.test(id))return
- const screen=$('#screen')
- if(!screen)return
- screen.innerHTML='<iframe title="YouTube" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen src="https://www.youtube-nocookie.com/embed/'+id+'"></iframe><div class="line"><small>'+l('Таймер запускается отдельно. Задайте ритм кнопкой BPM.','Start the timer separately. Tap BPM to set the rhythm.')+'</small>'+btn('stopvideo','x',l('Закрыть','Close'))+'</div>'
- if(!source){
-  screen.insertAdjacentHTML('beforeend','<div class="video-controls">'+ib('play','play',l('Таймер','Timer'),'timer-btn')+'<time id="video-time"></time><input type="range" min="0" max="10" step="1" dir="rtl" id="video-rate" aria-label="'+l('Оценка','Rating')+'"><b id="video-value"></b>'+btn('bpm','audio-waveform','BPM')+'</div>')
-  $('#video-rate').oninput=e=>rate(+e.target.value)
-  paint()
- }
- screen.scrollIntoView({block:'nearest'})
+function runVideo(){
+ const id=youtubeId(track.id)
+ if(!id||source||!$('#video'))return
+ if(fileMode)return notify(l('Для YouTube откройте веб-версию Sonarate','Use the hosted version for YouTube'))
+ releaseVideo()
+ const panel=$('#video')
+ panel.hidden=false
+ panel.innerHTML='<div id="screen"><div id="yt-host"></div></div><div class="line"><small id="yt-status" role="status"></small>'+btn('search','search',l('Другое видео','Another video'))+'</div>'
+ const screen=$('#screen'),status=$('#yt-status')
+ status.textContent=l('Подключаю YouTube…','Connecting to YouTube…')
+ screen.scrollIntoView({block:'nearest',behavior:'instant'})
+ const normal=l('YouTube · Оценка синхронизирована','YouTube · Ratings synced')
+ youtube=mountYoutube($('#yt-host'),id,{
+  position:()=>at>=track.duration?0:at,
+  ready(){status.textContent=normal},
+  blocked(){status.textContent=l('Нажмите ▶ на видео. Оценка начнётся автоматически.','Press ▶ in the video to start rating.')},
+  error(){
+   const wasPlaying=playing
+   playing=false;youtube=null
+   if(wasPlaying){save(true);flush()}
+   screen.hidden=true
+   status.textContent=l('Не удалось открыть плеер. Проверьте блокировку YouTube или выберите другое видео.','Player unavailable. Check your YouTube settings or try another video.')
+   paint()
+  },
+  update(s){
+   if(!youtube)return
+   const wasPlaying=playing
+   const pos=Math.max(0,Math.min(track.duration,s.time))
+   if(s.count)engine.tick(pos);else engine.seek(pos)
+   at=pos;playing=s.playing
+   if(playing)status.textContent=normal
+   if(wasPlaying&&!playing){save(true);flush()}
+   if(playing&&Date.now()-lastSave>2000){save(true);lastSave=Date.now()}
+   paint()
+   if(s.ended&&engine.stats().coverage>=.8&&!modal.open)publish()
+  }
+ })
+}
+function trackRows(){
+ return showGraph?'<div id="plot"></div>':'<div class="queue">'+queue.map((t,i)=>row(t,i)).join('')+'</div>'
+}
+function setClean(value){
+ clean=value;document.documentElement.classList.toggle('clean',clean)
+ const el=$('[data-do=clean]')
+ if(el){el.innerHTML=ico(clean?'minimize-2':'maximize-2');el.title=clean?l('Выйти','Exit'):l('Чистый режим','Clean mode');el.setAttribute('aria-label',el.title)}
+ scrollTo(0,0)
 }
 function discover(){
  const featured=new Map(),artists=new Set(),groups=new Map()

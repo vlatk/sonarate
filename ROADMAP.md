@@ -11,4 +11,4 @@ The current alpha supports local audio, external timers, optional metadata and t
 
 ## Future work
 
-Evaluate official playback integrations after provider approval. Keep the visible YouTube embed separate from the rating timer until then. Live listening rooms remain deferred.
+Evaluate official playback integrations after provider approval. The visible YouTube embed already drives the timeline through the IFrame API. Live listening rooms remain deferred.
