@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {schema} from '../server/api.mjs'
 const read=f=>fs.readFileSync(f,'utf8')
@@ -16,6 +17,16 @@ if(process.platform==='win32')execFileSync('tar',['-a','-cf','dist/source.zip',.
 else execFileSync('zip',['-qr','dist/source.zip',...files])
 const entry=read('public/index.html')
 const modules=['icons','rating','ttml','lyrics','library','art','legal','catalog','providers','pulse','studio','app']
+// Version the entire module graph together, including nested imports.
+const assets=fs.readdirSync('src').filter(f=>/\.(js|css)$/.test(f)).sort()
+const digest=createHash('sha256').update(entry)
+for(const name of assets)digest.update(name).update(read('dist/'+name))
+const version=digest.digest('hex').slice(0,16)
+fs.writeFileSync('dist/index.html',entry.replace(/((?:src|href)="\.\/[\w-]+\.(?:js|css))"/g,'$1?v='+version+'"'))
+for(const name of assets.filter(n=>n.endsWith('.js'))){
+ const path='dist/'+name
+ fs.writeFileSync(path,read(path).replace(/^(import .*? from '\.\/[\w-]+\.js)'/gm,"$1?v="+version+"'"))
+}
 let all=''
 for(const m of modules){
  const js=read('src/'+m+'.js')

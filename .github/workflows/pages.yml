@@ -33,4 +33,3 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
           "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" pages deploy pages --project-name=sonarate-app --branch=main --commit-hash="$GITHUB_SHA"
-

@@ -206,7 +206,7 @@ function studio(){
  <div class="transport">${ib('prev','skip-back',l('Предыдущая','Previous'))}${ib('play','play',l('Воспроизвести','Play'),'play')}${ib('next','skip-forward',l('Следующая','Next'))}
  <time id="at"></time><div id="wave">${waveform()}<input type="range" min="0" max="${track.duration}" step="0.01" value="${at}" id="seek" aria-label="${l('Перемотка','Seek')}"></div><time>${time(track.duration)}</time>
  ${source?ib('volume',gain?'volume-2':'volume-x',l('Громкость','Volume')):ib('reset','rotate-ccw',l('Сбросить сессию','Reset session'))}</div>
- <div class="toolsline">${btn('options','disc-3',l('Обложка и текст','Artwork & lyrics'))}${!source?'<button data-do="bpm">'+ico('audio-waveform',16)+'<span id="tempo">'+get('bpm.'+track.id,120)+' BPM</span></button>':''}${ib('video','link-2','YouTube')}${ib('clean',clean?'minimize-2':'maximize-2',clean?l('Выйти','Exit'):l('Чистый режим','Clean mode'))}</div>
+ <div class="toolsline">${btn('options','disc-3',l('Обложка и текст','Artwork & lyrics'))}${!source?'<button data-do="bpm">'+ico('audio-waveform',16)+'<span id="tempo">'+esc(get('bpm.'+track.id,120))+' BPM</span></button>':''}${ib('video','link-2','YouTube')}${ib('clean',clean?'minimize-2':'maximize-2',clean?l('Выйти','Exit'):l('Чистый режим','Clean mode'))}</div>
  <div class="sectionline"><div class="tabs">${btn('queue','list-music',l('Треклист','Tracklist'),!showGraph?'selected':'')}${btn('graph','chart-spline',l('График','Graph'),showGraph?'selected':'')}</div>${btn('add','plus',l('Добавить','Add track'),'add')}</div>
  ${showGraph?'<div id="plot"></div>':'<div class="queue">'+queue.map((t,i)=>row(t,i)).join('')+'</div>'}
  ${!trial()?'<div class="commit"><small id="progress"></small>'+btn('reset','rotate-ccw',l('Сбросить','Reset'))+btn('publish','check',l('Опубликовать','Publish'),'primary')+'</div>':''}
@@ -378,7 +378,7 @@ async function action(cmd){
  if(a==='clean'){clean=!clean;render();scrollTo(0,0)}
  if(a==='bpm'){
   const bpm=clock.tap(at,performance.now())
-  if(bpm){put('bpm.'+track.id,bpm);$('#tempo').textContent=bpm+' BPM'}
+  if(bpm){put('bpm.'+track.id,bpm);$('#tempo').textContent=bpm+' BPM';const tap=$('.video-controls [data-do=bpm]');if(tap)tap.textContent=bpm+' BPM'}
  }
  if(a==='enqueue'){
   tracks=[...tracks,...albumQueue.filter(x=>!queue.some(q=>q.id===x.id))]

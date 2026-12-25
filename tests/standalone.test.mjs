@@ -37,3 +37,15 @@ test('bundled HTML initializes, switches tracks and languages, and seeks in a DO
  env.location.hash='#hot';listeners.hashchange()
  assert.match(find('#view').innerHTML,/Hot songs/)
 })
+
+test('entry styles, scripts and nested imports share a build version',{skip:!existsSync('dist/index.html')},()=>{
+ const entry=readFileSync('dist/index.html','utf8')
+ const version=entry.match(/app\.js\?v=([a-f0-9]{16})"/)?.[1]
+ assert.ok(version)
+ for(const url of entry.matchAll(/(?:src|href)="(\.\/[^"]+)"/g))assert.ok(url[1].endsWith('?v='+version))
+ for(const script of ['app','providers','lyrics']){
+  const imports=[...readFileSync('dist/'+script+'.js','utf8').matchAll(/^import .*? from '([^']+)'/gm)]
+  assert.ok(imports.length)
+  for(const [,url] of imports)assert.ok(url.endsWith('?v='+version))
+ }
+})
